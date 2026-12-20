@@ -201,44 +201,48 @@ class ItemModelTest(unittest.TestCase):
 class ServerUrlTest(unittest.TestCase):
     def test_adds_scheme_and_strips_slash(self):
         self.assertEqual(
-            normalize_base_url("192.168.0.9:8000/"),
-            "http://192.168.0.9:8000",
+            normalize_base_url("192.168.1.50:8000/"),
+            "http://192.168.1.50:8000",
         )
 
     def test_keeps_explicit_scheme(self):
         self.assertEqual(
-            normalize_base_url("http://warehouse-server.tail96180b.ts.net:8000"),
-            "http://warehouse-server.tail96180b.ts.net:8000",
+            normalize_base_url("http://warehouse.example.org:8000"),
+            "http://warehouse.example.org:8000",
         )
 
     def test_rejects_empty(self):
         with self.assertRaises(ValueError):
             normalize_base_url("   ")
 
-    def test_rejects_loopback(self):
-        for raw in ("http://127.0.0.1:8000", "localhost:8000", "http://[::1]:8000"):
+    def test_local_hosts(self):
+        for host in ("127.0.0.1", "localhost", "[::1]"):
+            self.assertEqual(normalize_base_url(host + ":8000/"), f"http://{host}:8000")
+
+    def test_invalid_addresses(self):
+        for raw in ("0.0.0.0", "ftp://host", "localhost:99999", "bad host"):
             with self.assertRaises(ValueError):
                 normalize_base_url(raw)
 
-    def test_loopback_env_falls_back_to_shared_server(self):
+    def test_local_configuration(self):
         with patch("database._SAVED_URL") as saved, patch.dict(
-            os.environ, {"API_BASE_URL": "http://127.0.0.1:8000"},
+            os.environ, {"API_BASE_URL": "http://localhost:9000"},
         ):
             saved.is_file.return_value = False
-            self.assertEqual(
-                api_base_url(),
-                "http://warehouse-server.tail96180b.ts.net:8000",
-            )
+            self.assertEqual(api_base_url(), "http://localhost:9000")
+            saved.is_file.return_value = True
+            saved.read_text.return_value = "example.org:8000"
+            self.assertEqual(api_base_url(), "http://example.org:8000")
 
 
 class ApiClientErrorTest(unittest.TestCase):
     def test_timeout_becomes_api_error(self):
-        client = ApiClient("http://192.168.0.9:8000")
+        client = ApiClient("http://192.168.1.50:8000")
         with patch("api_client.urlopen", side_effect=TimeoutError("timed out")):
             with self.assertRaises(ApiError) as ctx:
                 client.health()
         self.assertIn("не отвечает", str(ctx.exception))
-        self.assertIn("192.168.0.9:8000", str(ctx.exception))
+        self.assertIn("192.168.1.50:8000", str(ctx.exception))
 
 
 if __name__ == "__main__":

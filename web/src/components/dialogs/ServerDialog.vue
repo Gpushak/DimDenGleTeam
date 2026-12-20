@@ -22,7 +22,7 @@ async function save() {
     emit('close')
     await notices.alert(
       'Сервер',
-      `Подключено к ${settings.baseUrl}\nБаза сервера: ${health.database_path || '—'}`,
+      `Подключено к ${settings.baseUrl}\nСтатус БД: ${health.database || '—'}`,
     )
   } catch (cause) {
     await notices.alert('Сервер', errorMessage(cause))

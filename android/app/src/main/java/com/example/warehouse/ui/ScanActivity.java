@@ -58,13 +58,14 @@ import retrofit2.Response;
  * показываются диалогом.
  *
  * Активность возвращает результат через {@link #setResult}:
- * {@link #RESULT_ITEM_ID} и {@link #RESULT_BOX_ID} (0, если не применимо).
+ * {@link #RESULT_ITEM_ID} и {@link #RESULT_BOX_ID} либо {@link #ADD_TYPE_ID}.
  */
 public class ScanActivity extends AppCompatActivity {
 
     /** Идентификатор отсканированного товара (0 — если отсканировано не товар). */
     public static final String RESULT_ITEM_ID = "item_id";
-    /** Идентификатор контейнера, где лежит товар (0 — неизвестно). */
+    /** Передаётся только после подтверждения создания позиции. */
+    public static final String ADD_TYPE_ID = "add_type_id";
     public static final String RESULT_BOX_ID = "box_id";
 
     private ActivityScanBinding binding;
@@ -146,6 +147,7 @@ public class ScanActivity extends AppCompatActivity {
     }
 
     /** Распознавание одного кадра. Вызывается из фонового потока. */
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void analyzeFrame(@NonNull ImageProxy imageProxy) {
         Image mediaImage = imageProxy.getImage();
         if (mediaImage == null || !analyzing.compareAndSet(false, true)) {
@@ -238,12 +240,18 @@ public class ScanActivity extends AppCompatActivity {
             return;
         }
 
-        resultDialog = new AlertDialog.Builder(this)
+        AlertDialog.Builder resultBuilder = new AlertDialog.Builder(this)
                 .setTitle(titleFor(result))
                 .setMessage(messageFor(result))
                 .setPositiveButton(R.string.action_close, (dialog, which) -> dialog.dismiss())
-                .setOnDismissListener(dialog -> gate.onDialogDismissed())
-                .show();
+                .setOnDismissListener(dialog -> gate.onDialogDismissed());
+        if ("type".equals(result.kind) && result.item_type != null) {
+            resultBuilder.setNeutralButton(R.string.add_scanned_unit, (dialog, which) -> {
+                setResult(RESULT_OK, new Intent().putExtra(ADD_TYPE_ID, result.item_type.id));
+                finish();
+            });
+        }
+        resultDialog = resultBuilder.show();
     }
 
     /**

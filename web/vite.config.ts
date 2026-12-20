@@ -11,7 +11,6 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // На Windows Node часто слушает только ::1, и http://127.0.0.1 не открывается.
-    host: true,
+    host: '127.0.0.1',
   },
 })

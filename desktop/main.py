@@ -1,6 +1,5 @@
 """Точка входа в приложение складского учёта."""
 import customtkinter as ctk
-from tkinter import messagebox
 
 from api_client import ApiClient, ApiError
 from database import api_base_url, serial_port
@@ -8,47 +7,40 @@ from scale import ScaleMonitor
 from ui.main_window import MainWindow
 
 
-def _connect_client():
-    """Подключается только к адресу общего сервера.
-
-    Локальный запасной адрес не используется: иначе десктоп пишет в другую
-    базу, чем телефон.
-    """
-    url = api_base_url()
-    client = ApiClient(url, timeout=10.0)
-    client.health()
-    return client
-
-
 def main():
-    try:
-        client = _connect_client()
-    except (ApiError, ValueError) as error:
-        # Проверяем доступность сервера до создания окна: диалог ошибки
-        # показывается на скрытом корне, иначе Tk ругается на отсутствие окна.
-        error_root = ctk.CTk()
-        error_root.withdraw()
-        messagebox.showerror(
-            'Сервер недоступен',
-            f'{error}\n\nПриложение не хранит свою базу: данные только на сервере.\n'
-            f'Адрес: {api_base_url()}\n\n'
-            'Проверьте, что общий сервер запущен, либо укажите его адрес '
-            'переменной API_BASE_URL.',
-            parent=error_root,
-        )
-        error_root.destroy()
-        return
+    from tkinter import simpledialog
+    from database import normalize_base_url, set_api_base_url
 
     root = ctk.CTk()
+    root.withdraw()
+    url = api_base_url()
+    while True:
+        try:
+            client = ApiClient(normalize_base_url(url), timeout=10.0)
+            client.health()
+            if url != api_base_url():
+                set_api_base_url(url)
+            break
+        except (ApiError, ValueError, OSError) as error:
+            url = simpledialog.askstring(
+                "Подключение к складу",
+                f"{error}\n\nПроверьте API или укажите другой адрес сервера",
+                initialvalue=url, parent=root,
+            )
+            if url is None:
+                root.destroy()
+                return
+
+    root.deiconify()
     monitor = ScaleMonitor(client, port=serial_port())
     app = MainWindow(root, client, scale_monitor=monitor)
 
-    # Весы обновляют таблицу товаров: публичное событие вместо вызова
-    # приватного метода окна извне.
-    def on_weight(_value):
-        root.after(0, app.refresh_items)
+    # Tk работает только в основном потоке. Вес не требует повторной загрузки склада.
+    def display_weight():
+        app.refresh_weight()
+        root.after(500, display_weight)
 
-    monitor.on_weight = on_weight
+    root.after(500, display_weight)
     monitor.start()
     try:
         root.mainloop()

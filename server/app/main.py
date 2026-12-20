@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import db_session, DB_PATH
+from app.database import db_session
 from app.migrations import apply_schema, get_version, SCHEMA_VERSION
 from app.routers.box_types import router as box_types_router
 from app.routers.item_types import router as item_types_router
@@ -26,7 +27,6 @@ def init_db() -> None:
     обновляется через миграции (app/migrations.py). Демо-данные добавляются
     только в базу, где ещё нет ни одного типа коробки.
     """
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     with db_session() as db:
         apply_schema(db, SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -52,11 +52,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Сервер работает без аутентификации и обслуживает мобильный клиент и
-# десктоп из локальной сети, поэтому CORS открыт для любых источников.
+# Веб-клиент допускается с перечисленных адресов разработки и предпросмотра.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[s.strip() for s in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173",
+    ).split(",") if s.strip()],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -88,7 +90,6 @@ def health():
     return {
         "status": "ok",
         "database": "ok",
-        "database_path": str(DB_PATH),
         "schema_version": schema_version,
         "schema_version_expected": SCHEMA_VERSION,
     }

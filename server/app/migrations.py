@@ -58,11 +58,15 @@ def apply_schema(db: sqlite3.Connection, schema_sql: str) -> None:
     # База могла быть создана прошлой версией кода, где user_version не
     # выставлялся. Считаем её базовой и сразу проставляем версию.
     if version == 0:
-        db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        return
+        version = 1
+        db.execute("PRAGMA user_version = 1")
+    if version > SCHEMA_VERSION:
+        raise RuntimeError(f"Unsupported newer schema: {version}")
 
     while version < SCHEMA_VERSION:
-        steps = MIGRATIONS.get(version, [])
+        if version not in MIGRATIONS:
+            raise RuntimeError(f"Missing migration from schema {version}")
+        steps = MIGRATIONS[version]
         for step in steps:
             db.execute(step)
         version += 1

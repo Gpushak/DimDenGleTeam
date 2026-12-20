@@ -27,8 +27,8 @@
     <string name="language_english">English</string>
 
     <string name="hint_address">Адрес</string>
-    <string name="hint_server_examples">LAN: 192.168.0.9:8000  ·  Tailscale: warehouse-server.tail96180b.ts.net:8000</string>
-    <string name="server_address_empty">Адрес не может быть пустым</string>
+    <string name="hint_server_examples">LAN: 192.168.1.50:8000  ·  AVD: 10.0.2.2:8000</string>
+    <string name="server_address_empty">Введите корректный адрес сервера</string>
     <string name="server_set">Сервер: %1$s</string>
     <string name="server_reset">Использован адрес по умолчанию: %1$s</string>
 
@@ -106,4 +106,13 @@
     <string name="manual_message">Введите QR-код вручную, если камера недоступна.</string>
     <string name="scan_bad_format">Неверный формат. Ожидается %1$s:item|type|box:&lt;id&gt;</string>
     <string name="toast_bad_format">Неверный формат кода</string>
+    <string name="action_scale">Показание весов</string>
+    <string name="scale_result">Замер: %1$.2f г · %2$s</string>
+    <string name="scale_stale">Нет свежего показания</string>
+    <string name="scale_error">Не удалось получить показание</string>
+    <string name="scale_simulation">Симуляция</string>
+    <string name="scale_serial">Датчик</string>
+    <string name="add_scanned_unit">Добавить 1 шт.</string>
+    <string name="check_after_add">Проверьте список перед повторным добавлением</string>
+    <string name="already_stored">Здесь уже есть такой товар. Измените количество в его карточке.</string>
 </resources>

@@ -5,9 +5,9 @@
 Два режима работы (выбираются автоматически):
 
 * **serial** — если задан `SERIAL_PORT` (и установлен pyserial), читаем строки
-  от Arduino и публикуем распарсенный вес. Строка отправляется в API как есть,
+  от Arduino и публикуем распарсенный вес. Строка отправляется в формате WEIGHT,
   поэтому сервер помечает источник как `serial`.
-* **simulation** — если порт не задан или недоступен, генерируем правдоподобный
+* **simulation** — если порт не задан, генерируем правдоподобный
   вес: значения «ложатся на весы», стабилизируются с шумом, затем уходят в ноль.
 
 Скрипт использует только стандартную библиотеку, чтобы образ Docker оставался
@@ -29,7 +29,7 @@ from urllib.request import Request, urlopen
 # Настройки (переопределяются переменными окружения)
 # --------------------------------------------------------------------------
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://api:8000").rstrip("/")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 # --------------------------------------------------------------------------
 # Вспомогательные функции
@@ -92,18 +92,14 @@ def log(message: str) -> None:
 
 
 # --------------------------------------------------------------------------
-# Протокол (продублирован намеренно — образ не должен зависеть от ../../shared)
-# --------------------------------------------------------------------------
+# Общий протокол используется и при запуске из репозитория, и в образе.
+from pathlib import Path
 
-WEIGHT_PREFIX = "WEIGHT:"
+if not Path(__file__).with_name("shared").is_dir():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from shared.protocol import format_weight_line, parse_weight_line
 
-def format_weight_line(weight_g: float) -> str:
-    """Строка того же формата, что шлёт прошивка Arduino."""
-    return f"{WEIGHT_PREFIX}{weight_g:.2f}"
-
-
-# --------------------------------------------------------------------------
 # Источники данных о весе
 # --------------------------------------------------------------------------
 
@@ -152,8 +148,7 @@ def simulate_weights() -> Iterator[float]:
 def read_serial(port: str, baud: int) -> Iterator[float]:
     """Читает веса с реального Serial-порта Arduino.
 
-    `pyserial` импортируется лениво: без него скрипт всё равно работает,
-    но переходит в режим симуляции (см. `main`).
+    При заданном SERIAL_PORT требуется pyserial.
     """
     import serial  # type: ignore  # noqa: PLC0415  (опциональная зависимость)
 
@@ -166,7 +161,7 @@ def read_serial(port: str, baud: int) -> Iterator[float]:
                     if not raw:
                         continue
                     line = raw.decode("utf-8", errors="replace").strip()
-                    weight = _parse_weight_line(line)
+                    weight = parse_weight_line(line)
                     if weight is not None:
                         yield weight
         except Exception as error:  # noqa: BLE001 — переподключаемся при обрыве
@@ -174,34 +169,11 @@ def read_serial(port: str, baud: int) -> Iterator[float]:
             time.sleep(2)
 
 
-def _parse_weight_line(line: str) -> Optional[float]:
-    """Разбирает строку прошивки. Дублирует shared/protocol.py."""
-    import re  # noqa: PLC0415
-
-    patterns = (
-        re.compile(r"^WEIGHT:(-?\d+(?:\.\d+)?)\s*$", re.IGNORECASE),
-        re.compile(r"^Weight:\s*(-?\d+(?:\.\d+)?)\s*g", re.IGNORECASE),
-        re.compile(r"^(-?\d+(?:\.\d+)?)\s*g\s*$", re.IGNORECASE),
-    )
-    for pattern in patterns:
-        match = pattern.match(line)
-        if match:
-            return float(match.group(1))
-    return None
-
-
-# --------------------------------------------------------------------------
-# Публикация в API
-# --------------------------------------------------------------------------
-
-
-def publish(weight_g: float, line: str, timeout: float = 5.0) -> bool:
-    """Отправляет показание в POST /scale.
-
-    Передаём и `weight_g`, и исходную `line`: сервер помечает источник как
-    `serial`, если `line` задан, иначе как `api`.
-    """
-    payload = json.dumps({"weight_g": round(weight_g, 2), "line": line}).encode("utf-8")
+def publish(weight_g: float, *, simulation: bool, timeout: float = 5.0) -> bool:
+    """Отличаем синтетические показания от данных физического порта."""
+    data = ({"weight_g": round(weight_g, 2), "source": "simulation"}
+            if simulation else {"line": format_weight_line(weight_g)})
+    payload = json.dumps(data).encode("utf-8")
     request = Request(
         f"{API_BASE_URL}/scale",
         data=payload,
@@ -214,7 +186,7 @@ def publish(weight_g: float, line: str, timeout: float = 5.0) -> bool:
         return True
     except HTTPError as error:
         log(f"API отклонил показание: {error.code} {error.reason}")
-    except URLError as error:
+    except (URLError, TimeoutError, ConnectionError):
         log(_get_helpful_error_message(API_BASE_URL))
     return False
 
@@ -254,8 +226,8 @@ def main() -> int:
             source = read_serial(SERIAL_PORT, SERIAL_BAUD)
             log(f"режим: реальный Serial ({SERIAL_PORT})")
         except ImportError:
-            log("pyserial не установлен — переключаюсь на симуляцию")
-            source = simulate_weights()
+            log("Для SERIAL_PORT установите pyserial или сбросьте SERIAL_PORT для симуляции")
+            return 1
     else:
         log("SERIAL_PORT не задан — режим симуляции (тестовые веса)")
         source = simulate_weights()
@@ -270,8 +242,7 @@ def main() -> int:
             time.sleep(PUBLISH_INTERVAL)
             continue
 
-        line = format_weight_line(weight)
-        if publish(weight, line):
+        if publish(weight, simulation=not SERIAL_PORT):
             published += 1
             if published % 10 == 0:
                 log(f"опубликовано показаний: {published} (последнее: {weight:.2f} г)")

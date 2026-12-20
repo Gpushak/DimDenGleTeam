@@ -32,3 +32,8 @@ desktop/server_url.txt
 # OS
 .DS_Store
 Thumbs.db
+*.db-shm
+*.db-wal
+*.db-journal
+_theme_top_*.png
+/build/

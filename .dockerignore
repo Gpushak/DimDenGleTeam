@@ -34,3 +34,8 @@ server/data/
 **/*.md
 docker-compose.yml
 README.md
+web/
+docs/
+scripts/
+**/.venv/
+.github/

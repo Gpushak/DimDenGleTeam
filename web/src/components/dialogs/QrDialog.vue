@@ -16,8 +16,8 @@ const imageUrl = ref('')
 onMounted(async () => {
   try {
     imageUrl.value = await QRCode.toDataURL(payload, {
-      margin: 1,
-      width: 220,
+      margin: 4,
+      width: 660,
       errorCorrectionLevel: 'M',
     })
   } catch (cause) {
@@ -33,6 +33,7 @@ onMounted(async () => {
     <img v-if="imageUrl" class="code" :src="imageUrl" :alt="payload" />
     <p v-else>Формирование кода…</p>
     <div class="form-actions">
+      <a v-if="imageUrl" class="btn" :href="imageUrl" :download="'item-' + itemId + '.png'">PNG</a>
       <button type="button" class="btn" @click="emit('close')">Закрыть</button>
     </div>
   </AppDialog>
@@ -48,7 +49,7 @@ onMounted(async () => {
   display: block;
   width: 220px;
   height: 220px;
-  margin: 12px auto 0;
+  margin: 42px auto 0;
   background: #fff;
   border-radius: 8px;
 }

@@ -66,7 +66,7 @@ docker compose up --build
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 При первом запуске база `data/warehouse.db` создаётся автоматически из `db/schema.sql`.
@@ -154,7 +154,7 @@ python -m pytest            # из папки server/
 | POST   | `/scale`   | Принять показание (`{"weight_g": 1200}` или `{"line": "WEIGHT:1200.00"}`) |
 | DELETE | `/scale`   | Сбросить показание                                        |
 
-Поле `source` равно `serial`, если в запросе передан `line`, и `api` — если
+Для симуляции отправляйте `{"weight_g":125.5,"source":"simulation"}`. Для остальных запросов поле `source` равно `serial`, если в запросе передан `line`, и `api` — если
 только `weight_g`. Принимаются строки формата `WEIGHT:<граммы>`,
 `Weight: <граммы> g` и `<граммы> g`.
 
@@ -189,3 +189,7 @@ curl -X POST http://localhost:8000/items -H 'Content-Type: application/json' -d 
 curl http://localhost:8000/boxes/tree
 curl http://localhost:8000/boxes/1/contents
 ```
+
+## Сетевые настройки
+
+По умолчанию CORS разрешает локальные адреса Web с портами 5173 и 4173. Переменная `CORS_ORIGINS` принимает список полных адресов через запятую. Это настройка браузера. API не требует входа и предназначен для изолированной сети. Запускайте один процесс Uvicorn, так как последнее показание весов хранится в памяти. [Контракт OpenAPI](../docs/openapi.json) обновляется из корня командой `python scripts/openapi.py`.

@@ -6,20 +6,18 @@
 Рамки и границы нигде не рисуются — панели различаются только фоном.
 """
 import csv
-import io
 import re
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from typing import List, Optional
 
 import customtkinter as ctk
-from PIL import Image
 
 from api_client import ApiClient, ApiError
 from database import set_api_base_url, normalize_base_url
 
 import crud
-from qrutil import qr_payload, qr_png_bytes
+from label import render_label, save_label, print_label
 from models import Box, Item
 from ui import theme
 from ui.widgets import DarkScrollableFrame, DarkTableFrame, action_icon
@@ -823,7 +821,7 @@ class MainWindow:
             messagebox.showinfo(
                 'Сервер',
                 f'Подключено к {url}\n'
-                f'База сервера: {health.get("database_path", "—")}',
+                f'Статус БД: {health.get("database", "—")}',
                 parent=dialog,
             )
             dialog.destroy()
@@ -993,14 +991,11 @@ class MainWindow:
 
     # ------------------------------------------------------------------ data
     def refresh_items(self):
-        """Перерисовывает таблицу товаров.
-
-        Публичный метод: его вызывает монитор весов (`desktop/main.py`),
-        когда показание изменилось.
-        """
+        """Перерисовывает таблицу товаров."""
         try:
             self._refresh_items()
         except ApiError as error:
+            self._summary = ''
             self.status_var.set(f'Ошибка обновления: {error}')
 
     def _refresh_all(self):
@@ -1029,29 +1024,55 @@ class MainWindow:
         if not item:
             return
 
-        payload = qr_payload('item', item.item_id)
+        self._label_dialog(item.item_id, item.item_type.item_type_name, "item", item.item_type_id)
+
+    def _label_dialog(self, entity_id: int, title: str, kind: str, type_id=None):
         try:
-            pil_image = Image.open(io.BytesIO(qr_png_bytes(payload)))
-            photo = ctk.CTkImage(light_image=pil_image, dark_image=pil_image, size=(220, 220))
+            image = render_label(entity_id, title, kind)
+            photo = ctk.CTkImage(light_image=image, dark_image=image, size=(240, 320))
         except Exception as error:
-            messagebox.showerror('QR', str(error))
+            messagebox.showerror("QR", str(error))
             return
 
-        pal = theme.palette()
         dialog = ctk.CTkToplevel(self.root)
-        dialog.title('QR-этикетка')
-        dialog.geometry('360x420')
+        dialog.title("QR-этикетка")
+        dialog.geometry("420x490")
         dialog.transient(self.root)
-        dialog.configure(fg_color=pal.window_bg)
-        ctk.CTkLabel(dialog, text=payload, wraplength=320).pack(pady=8)
-        label = ctk.CTkLabel(dialog, image=photo, text='')
-        label.pack(pady=8)
-        dialog._qr_image = photo
-        ctk.CTkButton(dialog, text='Закрыть', border_width=0,
-                      command=dialog.destroy).pack(pady=8)
+        dialog.configure(fg_color=theme.palette().window_bg)
+        ctk.CTkLabel(dialog, text="", image=photo).pack(pady=14)
+
+        def export(extension):
+            path = filedialog.asksaveasfilename(
+                parent=dialog, initialfile=f"{kind}-{entity_id}.{extension}",
+                defaultextension="." + extension, filetypes=[(extension.upper(), "*." + extension)])
+            if path:
+                try:
+                    save_label(image, path)
+                except OSError as error:
+                    messagebox.showerror("Этикетка", str(error), parent=dialog)
+
+        def send():
+            if not messagebox.askyesno("Печать", "Отправить этикетку на принтер по умолчанию?", parent=dialog):
+                return
+            try:
+                result = print_label(image)
+                messagebox.showinfo("Печать", result or "Отправлено в очередь", parent=dialog)
+            except Exception as error:
+                messagebox.showerror("Печать", f"{error}\nУстановите CUPS или сохраните PDF.", parent=dialog)
+
+        actions = ctk.CTkFrame(dialog, fg_color="transparent")
+        actions.pack()
+        for caption, action in [("PNG", lambda: export("png")), ("PDF", lambda: export("pdf")), ("Печать", send)]:
+            ctk.CTkButton(actions, text=caption, width=108, command=action).pack(side="left", padx=4)
+        if type_id is not None:
+            def show_type():
+                dialog.destroy()
+                self._label_dialog(type_id, title, "type")
+            ctk.CTkButton(dialog, text="QR типа для добавления", command=show_type).pack(pady=(10, 0))
+        ctk.CTkButton(dialog, text="Закрыть", command=dialog.destroy).pack(pady=10)
 
         from ui.dialogs import _center_dialog
-        _center_dialog(dialog, self.root, 360, 420)
+        _center_dialog(dialog, self.root, 420, 490)
 
     def _refresh_tree(self):
         selected = self.selected_box_id
@@ -1193,13 +1214,19 @@ class MainWindow:
         # Статус
         total_qty = sum(i.quantity for i in items)
         total_weight = sum(i.total_weight_g for i in items)
-        scale = ''
-        if self.scale_monitor and self.scale_monitor.last_weight is not None:
-            scale = f' | Весы: {self.scale_monitor.last_weight:.1f} г'
-        self.status_var.set(
-            f'Позиций: {len(items)} | '
-            f'Общее кол-во: {total_qty} | Общий вес: {format_weight(total_weight)}{scale}'
-        )
+        self._summary = (f'Позиций: {len(items)} | Общее кол-во: {total_qty} | '
+                         f'Общий вес: {format_weight(total_weight)}')
+        self.refresh_weight()
+
+    def refresh_weight(self):
+        if not getattr(self, "_summary", ""):
+            return
+        weight = self.scale_monitor.last_weight if self.scale_monitor else None
+        name = "Симуляция" if getattr(self.scale_monitor, "source", "") == "simulation" else "Весы"
+        reading = "нет свежих данных" if weight is None else f"{weight:.1f} г"
+        text = f"{self._summary} | {name}: {reading}"
+        if self.status_var.get() != text:
+            self.status_var.set(text)
 
     def _ordered_rows(self) -> List[tuple]:
         """Строки таблицы в том порядке, в каком они сейчас показаны."""

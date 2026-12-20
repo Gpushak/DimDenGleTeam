@@ -1,10 +1,6 @@
 """Протокол весов и QR.
 
-Раньше здесь была копия логики `shared/protocol.py` — она разошлась с оригиналом
-(в копии не было `format_weight_line`/`make_qr_payload`). Теперь это тонкая
-обёртка: единственный источник истины — пакет `shared/`, а настоящая копия
-осталась только в `firmware/weight_module/emulator.py`, где она действительно
-необходима (контекст сборки образа — firmware/, пакета shared/ там нет).
+Сервер, десктоп и эмулятор используют shared/protocol.py.
 """
 import sys
 from pathlib import Path

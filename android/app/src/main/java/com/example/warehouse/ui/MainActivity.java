@@ -12,6 +12,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.warehouse.BuildConfig;
+import com.example.warehouse.data.model.ScaleState;
 import com.example.warehouse.R;
 import com.example.warehouse.adapter.WarehouseAdapter;
 import com.example.warehouse.data.AppSettings;
@@ -63,6 +64,11 @@ public class MainActivity extends AppCompatActivity {
                                 || result.getData() == null) {
                             return;
                         }
+                        int typeId = result.getData().getIntExtra(ScanActivity.ADD_TYPE_ID, 0);
+                        if (typeId > 0) {
+                            addScannedUnit(typeId);
+                            return;
+                        }
                         int boxId = result.getData().getIntExtra(ScanActivity.RESULT_BOX_ID, 0);
                         int itemId = result.getData().getIntExtra(ScanActivity.RESULT_ITEM_ID, 0);
                         onScanned(itemId, boxId);
@@ -91,6 +97,7 @@ public class MainActivity extends AppCompatActivity {
         adapter = new WarehouseAdapter(this);
         binding.list.setAdapter(adapter);
 
+        binding.btnScale.setOnClickListener(v -> readScale());
         binding.btnRefresh.setOnClickListener(v -> refresh());
         binding.btnUp.setOnClickListener(v -> goUp());
         binding.btnServer.setOnClickListener(v -> showServerDialog());
@@ -246,8 +253,42 @@ public class MainActivity extends AppCompatActivity {
      * Реакция на результат QR-сканирования.
      *
      * Товар открывается в редакторе. Контейнер — переход в него.
-     * Тип товара остаётся в диалоге сканера.
+     * Для типа создаём позицию после подтверждения в сканере.
      */
+    private void addScannedUnit(int typeId) {
+        BoxNode current = path.peekLast();
+        java.util.Map<String, Integer> fields = new java.util.HashMap<>();
+        fields.put("item_type_id", typeId);
+        fields.put("quantity", 1);
+        if (current != null) fields.put("box_id", current.id);
+        binding.btnScan.setEnabled(false);
+        ApiClient.api().createItem(fields).enqueue(new Callback<ItemSummary>() {
+            @Override
+            public void onResponse(Call<ItemSummary> call, Response<ItemSummary> response) {
+                if (isFinishing() || isDestroyed()) return;
+                binding.btnScan.setEnabled(true);
+                ItemSummary created = response.body();
+                if (response.isSuccessful() && created != null) {
+                    refreshCurrentLevel();
+                    if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                        openItemEditor(created.id, created.box_id != null ? created.box_id : 0);
+                    }
+                } else if (response.code() == 409) {
+                    toast(getString(R.string.already_stored));
+                } else {
+                    toast(getString(R.string.error_request, response.code()));
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ItemSummary> call, Throwable error) {
+                if (isFinishing() || isDestroyed()) return;
+                binding.btnScan.setEnabled(true);
+                toast(getString(R.string.check_after_add));
+            }
+        });
+    }
+
     private void onScanned(int itemId, int boxId) {
         if (itemId > 0) {
             openItemEditor(itemId, boxId);
@@ -457,7 +498,52 @@ public class MainActivity extends AppCompatActivity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
-    /** Диалог настройки адреса сервера. */
+    private Call<ScaleState> reading;
+
+    private void readScale() {
+        binding.btnScale.setEnabled(false);
+        reading = ApiClient.api().getScale();
+        reading.enqueue(new Callback<ScaleState>() {
+            @Override
+            public void onResponse(Call<ScaleState> call, Response<ScaleState> response) {
+                if (call != reading) return;
+                ScaleState state = response.body();
+                String text;
+                if (!response.isSuccessful() || state == null) {
+                    text = getString(R.string.scale_error);
+                } else if (!state.usable()) {
+                    text = getString(R.string.scale_stale);
+                } else {
+                    String source = "simulation".equals(state.source) ? getString(R.string.scale_simulation)
+                            : "serial".equals(state.source) ? getString(R.string.scale_serial) : "API";
+                    text = getString(R.string.scale_result, state.weight_g, source);
+                }
+                showReading(text);
+            }
+
+            @Override
+            public void onFailure(Call<ScaleState> call, Throwable error) {
+                if (call == reading) showReading(getString(R.string.scale_error));
+            }
+        });
+    }
+
+    private void showReading(String message) {
+        reading = null;
+        binding.btnScale.setEnabled(true);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onStop() {
+        if (reading != null) {
+            reading.cancel();
+            reading = null;
+            binding.btnScale.setEnabled(true);
+        }
+        super.onStop();
+    }
+
     private void showServerDialog() {
         View view = getLayoutInflater().inflate(R.layout.dialog_server_config, null);
         TextInputEditText input = view.findViewById(R.id.etBaseUrl);

@@ -20,6 +20,8 @@ if str(SERVER_ROOT) not in sys.path:
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     from app import database
+    from app.routers import scale
+    monkeypatch.setattr(scale, "_latest", None)
     from app.main import app, init_db
 
     db_path = tmp_path / "test.db"

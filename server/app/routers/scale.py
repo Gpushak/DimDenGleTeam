@@ -1,4 +1,5 @@
 import math
+from typing import Literal
 from datetime import datetime, timezone
 from threading import Lock
 
@@ -32,6 +33,7 @@ _lock = Lock()
 class ScaleReading(BaseModel):
     weight_g: float | None = None
     line: str | None = None
+    source: Literal["simulation", "serial", "api"] | None = None
 
 
 class ScaleState(BaseModel):
@@ -66,10 +68,15 @@ def get_scale():
 def post_scale(reading: ScaleReading):
     global _latest
 
-    # Приоритет у явного weight_g; иначе пытаемся разобрать строку Serial.
-    weight = reading.weight_g
-    if weight is None and reading.line:
-        weight = parse_weight_line(reading.line)
+    serial = parse_weight_line(reading.line) if reading.line is not None else None
+    source = reading.source or ("serial" if reading.line is not None else "api")
+    if reading.line is not None and (serial is None or source != "serial"):
+        raise HTTPException(status_code=400, detail="Invalid serial reading")
+    if source == "serial" and serial is None:
+        raise HTTPException(status_code=400, detail="Serial source requires line")
+    if serial is not None and reading.weight_g is not None and serial != reading.weight_g:
+        raise HTTPException(status_code=400, detail="Conflicting weight and line")
+    weight = serial if serial is not None else reading.weight_g
 
     if weight is None:
         raise HTTPException(
@@ -88,9 +95,7 @@ def post_scale(reading: ScaleReading):
     state = {
         "weight_g": float(weight),
         "updated_at": datetime.now(timezone.utc),
-        # Источник «serial» означает, что вес пришёл строкой от Arduino,
-        # а не прямым числом от клиента.
-        "source": "serial" if reading.line else "api",
+        "source": source,
     }
     with _lock:
         _latest = state

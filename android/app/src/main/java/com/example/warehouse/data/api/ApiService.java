@@ -5,6 +5,7 @@ import com.example.warehouse.data.model.BoxNode;
 import com.example.warehouse.data.model.ItemSummary;
 import com.example.warehouse.data.model.ItemTypeSummary;
 import com.example.warehouse.data.model.LookupResult;
+import com.example.warehouse.data.model.ScaleState;
 
 import java.util.List;
 
@@ -13,6 +14,7 @@ import retrofit2.http.Body;
 import retrofit2.http.DELETE;
 import retrofit2.http.GET;
 import retrofit2.http.PATCH;
+import retrofit2.http.POST;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 
@@ -20,6 +22,12 @@ import retrofit2.http.Query;
  * Сервер работает без аутентификации, поэтому запросы отправляются без токена.
  */
 public interface ApiService {
+
+    @POST("items")
+    Call<ItemSummary> createItem(@Body java.util.Map<String, Integer> fields);
+
+    @GET("scale")
+    Call<ScaleState> getScale();
 
     @GET("boxes/tree")
     Call<List<BoxNode>> getBoxTree();

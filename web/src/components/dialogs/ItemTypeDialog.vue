@@ -9,6 +9,7 @@ const notices = useNoticesStore()
 
 const name = ref('')
 const weight = ref('')
+const simulated = ref(false)
 const manual = ref(false)
 const saving = ref(false)
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -29,7 +30,8 @@ function setWeight(value: string) {
 async function readFreshWeight(): Promise<number | null> {
   try {
     const state = await api.getScale()
-    if (state.stale || state.weight_g == null) return null
+    simulated.value = state.source === 'simulation'
+    if (state.stale || state.weight_g == null || state.weight_g < 0) return null
     return Math.round(Number(state.weight_g))
   } catch {
     return null
@@ -43,7 +45,7 @@ async function tick() {
   }
   const grams = await readFreshWeight()
   if (manual.value) return
-  if (grams) setWeight(String(grams))
+  setWeight(grams ? String(grams) : '')
 }
 
 async function fetchFromScale() {
@@ -76,8 +78,8 @@ async function save() {
   const weightText = weight.value.trim()
   let weightG: number | null = null
   if (weightText) {
-    const value = Number(weightText)
-    if (!Number.isFinite(value)) {
+    const value = Number(weightText.replace(',', '.'))
+    if (!Number.isFinite(value) || value < 0) {
       await notices.alert('Ошибка', `Неверный вес: ${weightText}`)
       return
     }
@@ -104,7 +106,7 @@ async function save() {
       <label for="type-weight">Вес (г):</label>
       <div class="weight-line">
         <input id="type-weight" v-model="weight" class="field" inputmode="decimal" />
-        <button type="button" class="btn" @click="fetchFromScale">С весов</button>
+        <button type="button" class="btn" @click="fetchFromScale">{{ simulated ? 'Симуляция' : 'С весов' }}</button>
       </div>
 
       <div class="form-actions span">
@@ -130,7 +132,7 @@ async function save() {
 }
 
 .weight-line .btn {
-  width: 80px;
+  width: 98px;
   padding: 0;
 }
 </style>

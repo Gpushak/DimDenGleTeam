@@ -8,56 +8,34 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-#: Общий сервер проекта через Tailscale. LAN-адрес 192.168.0.9 с других сетей
-#: не открывается, а MagicDNS доступен участникам tailnet.
-DEFAULT_API_BASE_URL = "http://warehouse-server.tail96180b.ts.net:8000"
-
+DEFAULT_API_BASE_URL = "http://127.0.0.1:8000"
 _SAVED_URL = Path(__file__).with_name("server_url.txt")
 
 
-def _is_loopback(host: str) -> bool:
-    name = (host or "").lower().strip("[]")
-    return name in {"localhost", "::1", "0.0.0.0"} or name.startswith("127.")
-
-
 def normalize_base_url(url: str) -> str:
-    """Приводит адрес к виду http(s)://host[:port] без завершающего слэша.
-
-    Локальный API (localhost / 127.0.0.1) не принимается: десктоп и телефон
-    должны смотреть в один общий сервер.
-    """
     text = (url or "").strip().rstrip("/")
     if not text:
         raise ValueError("Адрес сервера пустой")
-    if not text.startswith(("http://", "https://")):
+    if "://" not in text:
         text = "http://" + text
-    host = urlparse(text).hostname
-    if not host or _is_loopback(host):
-        raise ValueError(
-            "Десктоп не подключается к локальному API. "
-            "Укажите адрес общего сервера."
-        )
+    parsed = urlparse(text)
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.hostname in {"0.0.0.0", "::"} or parsed.port == 0
+            or parsed.username is not None or parsed.query or parsed.fragment
+            or any(c.isspace() for c in text)):
+        raise ValueError("Укажите адрес HTTP(S) и корректный порт")
     return text
 
 
 def _configured_url(raw: str) -> str | None:
-    """Нормализованный адрес либо None, если строка пустая или это локальный API."""
-    text = (raw or "").strip()
-    if not text:
-        return None
     try:
-        return normalize_base_url(text)
-    except ValueError as error:
-        if "локальному API" in str(error):
-            return None
-        raise
+        return normalize_base_url(raw)
+    except ValueError:
+        return None
 
 
 def api_base_url() -> str:
-    """Адрес API: сохранённый в окне «Сервер», иначе API_BASE_URL, иначе общий сервер.
-
-    Сохранённый или переменная с localhost / 127.0.0.1 пропускаются.
-    """
+    """Приоритет: сохранённый адрес, API_BASE_URL, локальный сервер."""
     if _SAVED_URL.is_file():
         saved = _configured_url(_SAVED_URL.read_text(encoding="utf-8"))
         if saved:

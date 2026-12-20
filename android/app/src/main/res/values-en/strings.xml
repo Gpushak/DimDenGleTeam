@@ -27,8 +27,8 @@
     <string name="language_english">English</string>
 
     <string name="hint_address">Address</string>
-    <string name="hint_server_examples">LAN: 192.168.0.9:8000  ·  Tailscale: warehouse-server.tail96180b.ts.net:8000</string>
-    <string name="server_address_empty">Address cannot be empty</string>
+    <string name="hint_server_examples">LAN: 192.168.1.50:8000  ·  AVD: 10.0.2.2:8000</string>
+    <string name="server_address_empty">Enter a valid server address</string>
     <string name="server_set">Server: %1$s</string>
     <string name="server_reset">Using the default address: %1$s</string>
 
@@ -106,4 +106,13 @@
     <string name="manual_message">Enter the QR code manually if the camera is unavailable.</string>
     <string name="scan_bad_format">Invalid format. Expected %1$s:item|type|box:&lt;id&gt;</string>
     <string name="toast_bad_format">Invalid code format</string>
+    <string name="action_scale">Scale reading</string>
+    <string name="scale_result">Reading: %1$.2f g · %2$s</string>
+    <string name="scale_stale">No fresh reading</string>
+    <string name="scale_error">Scale request failed</string>
+    <string name="scale_simulation">Simulation</string>
+    <string name="scale_serial">Sensor</string>
+    <string name="add_scanned_unit">Add one unit</string>
+    <string name="check_after_add">Check the list before retrying</string>
+    <string name="already_stored">This item is already here. Edit its quantity instead.</string>
 </resources>

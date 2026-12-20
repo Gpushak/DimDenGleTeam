@@ -3,7 +3,6 @@
 Покрывают контракт, который используют десктоп и Android: справочники,
 дерево коробок, предметы, показание весов и QR-lookup.
 """
-import time
 
 
 def test_health_reports_schema_version(client):
@@ -190,21 +189,48 @@ def test_scale_post_get_delete(client):
     assert client.get("/scale").json()["weight_g"] is None
 
 
-def test_scale_stale_flag_after_ttl(client):
-    # Подменяем TTL на 0 секунд, чтобы не ждать в тесте.
-    from app.routers import scale as scale_module
+def test_scale_stale_flag_after_ttl(client, monkeypatch):
+    from datetime import timedelta
+    from app.routers import scale
 
-    original = scale_module.FRESH_TTL_SECONDS
-    scale_module.FRESH_TTL_SECONDS = 0.0
-    try:
-        client.post("/scale", json={"weight_g": 10})
-        time.sleep(0.01)
-        assert client.get("/scale").json()["stale"] is True
-    finally:
-        scale_module.FRESH_TTL_SECONDS = original
+    client.post("/scale", json={"weight_g": 10})
+    monkeypatch.setitem(scale._latest, "updated_at",
+                        scale._latest["updated_at"] - timedelta(seconds=6))
+    assert client.get("/scale").json()["stale"] is True
 
 
-# ──────────────────────────────── Lookup ────────────────────────────────
+def test_scale_sources(client):
+    assert client.get("/scale").json()["source"] == "none"
+    data = {"source": "simulation", "weight_g": 125.5}
+    assert client.post("/scale", json=data).json()["source"] == "simulation"
+    for invalid in ({"weight_g": 12, "line": "WEIGHT:13"},
+                    {"source": "serial", "weight_g": 1},
+                    {"source": "simulation", "line": "WEIGHT:10"}):
+        assert client.post("/scale", json=invalid).status_code == 400
+    assert client.get("/scale").json()["weight_g"] == 125.5
+
+
+def test_restart_preserves_data(client):
+    from app.main import init_db
+
+    before = client.get("/items").json()
+    item_id = before[0]["id"]
+    client.patch(f"/items/{item_id}", json={"quantity": 42}).raise_for_status()
+    init_db()
+    assert len(client.get("/items").json()) == len(before)
+    result = client.get("/lookup", params={"code": f"qwentory:item:{item_id}"})
+    assert result.json()["item"]["quantity"] == 42
+    client.delete(f"/items/{item_id}").raise_for_status()
+    assert client.get("/lookup", params={"code": f"qwentory:item:{item_id}"}).status_code == 404
+
+
+def test_health_and_web_origin(client):
+    response = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert "database_path" not in response.json()
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    other = client.get("/health", headers={"Origin": "https://other.example"})
+    assert "access-control-allow-origin" not in other.headers
+
 
 def test_lookup_by_qr(client):
     types = {b["name"]: b["id"] for b in client.get("/box-types").json()}
@@ -224,3 +250,16 @@ def test_lookup_by_qr(client):
     # Некорректный/чужой QR → 400.
     assert client.get("/lookup", params={"code": "some-other-app:x:1"}).status_code == 400
     assert client.get("/lookup", params={"code": "qwentory:item:abc"}).status_code == 400
+
+
+def test_scan_type_to_add_and_delete(client):
+    kind = client.post("/item-types", json={"name": "QR demo", "weight_g": 100}).json()
+    lookup = client.get("/lookup", params={"code": f"qwentory:type:{kind['id']}"})
+    data = {"item_type_id": lookup.json()["item_type"]["id"], "quantity": 1}
+    item = client.post("/items", json=data).raise_for_status().json()
+    assert client.post("/items", json=data).status_code == 409
+    path = f"/items/{item['id']}"
+    client.patch(path, json={"quantity": 2}).raise_for_status()
+    assert client.get(path).json()["total_weight_g"] == 200
+    client.delete(path).raise_for_status()
+    assert client.get(path).status_code == 404

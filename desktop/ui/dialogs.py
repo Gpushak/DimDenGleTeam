@@ -10,6 +10,7 @@ from api_client import ApiClient
 import crud
 from models import Box, ItemType, Item
 from ui import theme
+from shared.weight import rounded_grams
 from ui.widgets import FormComboBox, action_icon
 
 #: Зазор между подписью параметра и полем с его значением
@@ -332,15 +333,17 @@ class ItemTypeDialog:
         weight = state.get('weight_g')
         if weight is None:
             return None
-        return int(round(float(weight)))
+        try:
+            return rounded_grams(weight)
+        except ValueError:
+            return None
 
     def _fill_weight_from_scale(self):
         """Заполняет поле веса текущим показанием весового модуля."""
         weight = self._scale_weight_g()
         # 0 — весы пусты: автоматически такое значение не ставим,
         # ввести его вручную (или кнопкой) всё равно можно.
-        if weight:
-            self._set_weight_field(weight)
+        self._set_weight_field(weight or None)
 
     def _schedule_weight_refresh(self):
         """Перечитывает показание весов, пока диалог открыт и поле
@@ -398,7 +401,7 @@ class ItemTypeDialog:
 
         weight_str = self.weight_var.get().strip()
         try:
-            weight_g = int(round(float(weight_str))) if weight_str else None
+            weight_g = rounded_grams(weight_str) if weight_str else None
         except ValueError:
             messagebox.showerror('Ошибка', f'Неверный вес: {weight_str}')
             return

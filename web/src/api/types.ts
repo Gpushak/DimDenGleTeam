@@ -31,7 +31,6 @@ export interface ItemDto {
 export interface HealthDto {
   status: string
   database: string
-  database_path: string
   schema_version: number
   schema_version_expected: number
 }

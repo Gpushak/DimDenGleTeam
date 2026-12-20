@@ -29,11 +29,11 @@ services:
       context: .
       dockerfile: server/Dockerfile
     image: warehouse-api:latest
-    container_name: warehouse-api
     restart: unless-stopped
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8000}:8000"
     environment:
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
       WAREHOUSE_DB: /data/warehouse.db
     volumes:
       # Персистентное хранилище БД (не зависит от исходников репозитория)
@@ -58,10 +58,9 @@ services:
   scale-emulator:
     profiles: ["scale"]
     build:
-      context: ./firmware
-      dockerfile: weight_module/Dockerfile
+      context: .
+      dockerfile: firmware/weight_module/Dockerfile
     image: warehouse-scale-emulator:latest
-    container_name: warehouse-scale-emulator
     restart: unless-stopped
     depends_on:
       api:

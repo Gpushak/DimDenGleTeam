@@ -42,7 +42,7 @@ public final class AppSettings {
     }
 
     public static void setDarkTheme(Context context, boolean dark) {
-        prefs(context).edit().putBoolean(KEY_DARK, dark).commit();
+        prefs(context).edit().putBoolean(KEY_DARK, dark).apply();
         AppCompatDelegate.setDefaultNightMode(dark
                 ? AppCompatDelegate.MODE_NIGHT_YES
                 : AppCompatDelegate.MODE_NIGHT_NO);
@@ -55,13 +55,14 @@ public final class AppSettings {
     }
 
     public static String getLanguage(Context context) {
-        String saved = prefs(context).getString(KEY_LANG, LANG_RU);
+        String system = context.getResources().getConfiguration().getLocales().get(0).getLanguage();
+        String saved = prefs(context).getString(KEY_LANG, system);
         return LANG_EN.equals(saved) ? LANG_EN : LANG_RU;
     }
 
     public static void setLanguage(Context context, String language) {
         String lang = LANG_EN.equals(language) ? LANG_EN : LANG_RU;
-        prefs(context).edit().putString(KEY_LANG, lang).commit();
+        prefs(context).edit().putString(KEY_LANG, lang).apply();
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang));
     }
 

@@ -1,0 +1,28 @@
+import { test, expect } from '@playwright/test'
+
+test('весы → тип → позиция → QR → проверка API', async ({ page, request }) => {
+  const api = 'http://127.0.0.1:18000'
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+  if (process.env.CAPTURE_DEMO) await page.screenshot({ path: '../docs/images/web.png' })
+  await request.post(api + '/scale', { data: { weight_g: 124.5, source: 'simulation' } })
+  await button('+ Тип товара').click()
+  await page.locator('#type-name').fill('Демо 125')
+  await expect(page.locator('#type-weight')).toHaveValue('125')
+  await button('Сохранить').click()
+  await button('+ Товар').click()
+  await page.locator('#item-type').selectOption({ label: 'Демо 125 (125г)' })
+  await page.locator('#item-qty').fill('3')
+  await button('Сохранить').click()
+  await page.getByRole('row').filter({ hasText: 'Демо 125' }).click()
+  await button('QR').click()
+  const code = page.locator('img[alt^="qwentory:item:"]')
+  await expect(code).toBeVisible()
+  const payload = await code.getAttribute('alt')
+  const response = await request.get(api + '/lookup', { params: { code: payload! } })
+  expect((await response.json()).item.total_weight_g).toBe(375)
+  await button('Закрыть').click()
+  await page.reload()
+  await expect(page.getByRole('row').filter({ hasText: 'Демо 125' })).toBeVisible()
+})
