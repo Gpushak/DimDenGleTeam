@@ -70,7 +70,7 @@ npm run dev
 Тема проекта — «АСУ складского учёта с весовым модулем и QR-идентификацией».
 
 - Злыгостев Денис Николаевич — [ZligostevDenis](https://github.com/ZligostevDenis)
-- Меновщиков Глеб Бигдикович — [Gpushak](https://github.com/Gpushak)
+- Меновщиков Глеб Николаевич — [Gpushak](https://github.com/Gpushak)
 - Муравьев Дмитрий Александрович — [Dmitriy-Mur](https://github.com/Dmitriy-Mur)
 
 [Примеры вклада участников](docs/team.md)
